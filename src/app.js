@@ -197,7 +197,8 @@ function enterStage(repoObj, updateUrl = true) {
   const spanLabel =
     repoObj.yearSpan ||
     (repoObj.dateRange ? repoObj.dateRange.replace(/-\d\d-\d\d/g, "") : "");
-  $("hud-repo-span").textContent = `${spanLabel}${spanLabel ? " · " : ""}${state.layout.stats.commits} commits`;
+  const scopePart = repoObj.scopeLabel ? ` · ${repoObj.scopeLabel}` : ` · ${state.layout.stats.commits} commits`;
+  $("hud-repo-span").textContent = `${spanLabel}${scopePart}`;
 
   renderer.resetCamera(state.layout, false);
   soundtrack.setTempoForRepo(state.layout.stats.commits);

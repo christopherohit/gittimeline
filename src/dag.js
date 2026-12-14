@@ -117,21 +117,7 @@ export function buildDagLayout(commits, options = {}) {
     }
   });
 
-  // 1. Identify first-parent main trunk walking backward from HEAD
-  const mainSet = new Set();
-  let cursor = commits.length - 1;
-  let guard = 0;
-  while (cursor !== undefined && !mainSet.has(cursor) && guard <= commits.length) {
-    mainSet.add(cursor);
-    guard += 1;
-    const parents = commits[cursor].parents || [];
-    if (parents.length === 0) break;
-    const nextIdx = indexBySha.get(parents[0]);
-    if (nextIdx === undefined) break;
-    cursor = nextIdx;
-  }
-
-  // Track children so we know when a branch lane closes
+  // Track children so we know when a branch lane closes & which trunk heads exist
   const childrenByIdx = commits.map(() => []);
   commits.forEach((c, idx) => {
     (c.parents || []).forEach(pSha => {
@@ -140,6 +126,38 @@ export function buildDagLayout(commits, options = {}) {
         childrenByIdx[pIdx].push(idx);
       }
     });
+  });
+
+  // 1. Identify first-parent main trunk.
+  //    In multi-era sampled repos, default-branch slices may have unloaded gaps between eras:
+  //    walk first-parent backward from HEAD AND from every local head marked `onDefaultBranch`
+  //    so all sampled years remain on the ivory main spine connected by dashed bridges.
+  const mainSet = new Set();
+  const hasExplicitDefaultFlags = commits.some(c => c.onDefaultBranch === true);
+  const trunkSeeds = [];
+  if (hasExplicitDefaultFlags) {
+    commits.forEach((c, idx) => {
+      if (!c.onDefaultBranch) return;
+      const hasDefaultChild = childrenByIdx[idx].some(ch => commits[ch].onDefaultBranch);
+      if (!hasDefaultChild) trunkSeeds.push(idx);
+    });
+  }
+  if (trunkSeeds.length === 0) {
+    trunkSeeds.push(commits.length - 1);
+  }
+
+  trunkSeeds.forEach(seed => {
+    let cursor = seed;
+    let guard = 0;
+    while (cursor !== undefined && !mainSet.has(cursor) && guard <= commits.length) {
+      mainSet.add(cursor);
+      guard += 1;
+      const parents = commits[cursor].parents || [];
+      if (parents.length === 0) break;
+      const nextIdx = indexBySha.get(parents[0]);
+      if (nextIdx === undefined) break;
+      cursor = nextIdx;
+    }
   });
 
   // 2. Assign contributor color & distinct geometric shape deterministically
@@ -291,6 +309,7 @@ export function buildDagLayout(commits, options = {}) {
     const meta = contributorMeta.get(author) || { color: "#38bdf8", shape: "circle" };
     const explicitBranches = branchTipsBySha[c.sha] || branchTipsBySha[c.sha.slice(0, 7)] || [];
     const branchLabel =
+      c.branchHint ||
       explicitBranches.find(b => b !== defaultBranch) ||
       inferredBranchNameByIdx.get(idx) ||
       null;
@@ -348,20 +367,19 @@ export function buildDagLayout(commits, options = {}) {
     }
   });
 
-  // 5. Build directed DAG edges
+  // 5. Build directed DAG edges (including dashed bridges across sampled multi-year gaps)
   const edges = [];
   nodes.forEach(node => {
-    if (node.parentIndices.length === 0 && node.index > 0 && node.isMain) {
-      // Visual trunk continuity across shallow history gaps (dashed!)
+    if (node.parentIndices.length === 0 && node.index > 0) {
       const prevMain = [...nodes.slice(0, node.index)].reverse().find(n => n.isMain);
       if (prevMain) {
         edges.push({
           fromIndex: prevMain.index,
           toIndex: node.index,
-          isMainEdge: true,
+          isMainEdge: node.isMain,
           isMergeEdge: false,
           isDashed: true,
-          color: "#f5ebd6"
+          color: node.isMain ? "#f5ebd6" : node.authorColor
         });
       }
       return;

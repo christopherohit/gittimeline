@@ -573,7 +573,7 @@ export function renderScrubber(canvas, layout, floatIndex, highContrast = false)
   const ctx = canvas.getContext("2d");
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = canvas.clientWidth || 600;
-  const h = canvas.clientHeight || 30;
+  const h = canvas.clientHeight || 38;
   if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
     canvas.width = Math.max(1, Math.floor(w * dpr));
     canvas.height = Math.max(1, Math.floor(h * dpr));
@@ -583,9 +583,9 @@ export function renderScrubber(canvas, layout, floatIndex, highContrast = false)
   ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, w, h);
 
-  const pad = 10;
+  const pad = 12;
   const trackW = Math.max(20, w - pad * 2);
-  const cy = h * 0.56;
+  const cy = h * 0.42;
   const maxN = Math.max(1, (layout?.nodes?.length || 1) - 1);
   const pct = Math.max(0, Math.min(1, floatIndex / maxN));
 
@@ -637,8 +637,36 @@ export function renderScrubber(canvas, layout, floatIndex, highContrast = false)
           ? "rgba(245, 235, 214, 0.85)"
           : "rgba(147, 161, 181, 0.34)";
         ctx.beginPath();
-        ctx.arc(x, cy, 1.8, 0, Math.PI * 2);
+        ctx.arc(x, cy, 1.7, 0, Math.PI * 2);
         ctx.fill();
+      }
+    }
+
+    // Crisp multi-year tick labels below track
+    const yms = layout.yearMarkers || [];
+    if (yms.length > 0) {
+      ctx.font = '500 9.5px "JetBrains Mono", monospace';
+      ctx.textAlign = "left";
+      let lastLabelX = -999;
+      for (let i = 0; i < yms.length; i += 1) {
+        const ym = yms[i];
+        const tx = pad + (ym.index / maxN) * trackW;
+        if (tx - lastLabelX < 42) continue;
+        lastLabelX = tx;
+        ctx.strokeStyle = highContrast
+          ? "rgba(255, 255, 255, 0.45)"
+          : "rgba(147, 161, 181, 0.32)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(tx, cy + 3);
+        ctx.lineTo(tx, cy + 8);
+        ctx.stroke();
+
+        ctx.fillStyle = highContrast
+          ? "rgba(255, 255, 255, 0.88)"
+          : "rgba(147, 161, 181, 0.78)";
+        const drawX = Math.min(w - 34, tx);
+        ctx.fillText(ym.year, drawX, h - 3);
       }
     }
   }
@@ -647,7 +675,7 @@ export function renderScrubber(canvas, layout, floatIndex, highContrast = false)
   const headX = pad + trackW * pct;
   ctx.fillStyle = "#f4e8d1";
   ctx.beginPath();
-  ctx.arc(headX, cy, 5.2, 0, Math.PI * 2);
+  ctx.arc(headX, cy, 5.0, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = "#080b10";
   ctx.lineWidth = 1.5;
