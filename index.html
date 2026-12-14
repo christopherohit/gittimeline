@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GitTimeline — Watch any GitHub repository perform its history</title>
+    <meta
+      name="description"
+      content="Paste any public GitHub repository URL and watch its commit DAG perform itself live in your browser: glowing main trunk, curved branches, contributor sparks, merge rings, and narrative timeline."
+    />
+    <meta name="theme-color" content="#090c12" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23090c12'/%3E%3Cpath d='M10 34 H54' stroke='%23f5ebd6' stroke-width='3.5' stroke-linecap='round'/%3E%3Cpath d='M18 34 C24 14, 38 14, 44 34' fill='none' stroke='%2338bdf8' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='44' cy='34' r='9' fill='none' stroke='%23f5ebd6' stroke-width='2.2' opacity='0.55'/%3E%3Ccircle cx='44' cy='34' r='4.2' fill='%23f5ebd6'/%3E%3Ccircle cx='29' cy='19' r='3.5' fill='%2338bdf8'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div id="app" class="gt-app is-landing">
+      <!-- Full-viewport theatrical Canvas2D stage (ambient behind landing, live during performance) -->
+      <canvas id="stage-canvas" class="gt-stage-canvas" aria-label="Interactive Git commit DAG timeline stage"></canvas>
+
+      <!-- Subtle vignette overlay -->
+      <div class="gt-vignette" aria-hidden="true"></div>
+
+      <!-- Hover tooltip for commit nodes on canvas -->
+      <div id="stage-tooltip" class="gt-tooltip" hidden></div>
+
+      <!-- LANDING OVERLAY -->
+      <main id="landing-view" class="gt-landing">
+        <header class="gt-landing-topbar">
+          <a
+            href="https://christopherohit.github.io/portfolio/"
+            class="gt-ghost-link"
+            title="Back to Nhan Huynh's Portfolio"
+          >
+            ← Portfolio
+          </a>
+          <div class="gt-landing-topbar-right">
+            <button type="button" id="landing-selection-top-btn" class="gt-ghost-btn">
+              Selection
+            </button>
+            <a
+              href="https://github.com/christopherohit/gittimeline"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="gt-ghost-link"
+            >
+              Source ↗
+            </a>
+          </div>
+        </header>
+
+        <section class="gt-hero">
+          <h1 class="gt-wordmark">
+            <span class="gt-wordmark-git">Git</span><span class="gt-wordmark-timeline">Timeline</span>
+          </h1>
+          <p class="gt-hero-sub">
+            Paste a public GitHub repository and watch its history perform itself.
+          </p>
+
+          <form id="repo-form" class="gt-url-form" autocomplete="off">
+            <label for="repo-input" class="sr-only">GitHub repository URL or owner/repo</label>
+            <input
+              id="repo-input"
+              type="text"
+              class="gt-url-input"
+              placeholder="github.com/owner/repository"
+              spellcheck="false"
+            />
+            <button type="submit" id="repo-submit-btn" class="gt-play-cta">
+              <span class="gt-play-tri" aria-hidden="true">▶</span>
+              <span id="repo-submit-label">PLAY DEMO</span>
+            </button>
+          </form>
+
+          <p id="landing-error" class="gt-landing-error" role="alert" hidden></p>
+
+          <p class="gt-privacy-note">
+            Fetched directly from GitHub, rendered in your browser. Your repository never leaves your device.
+          </p>
+
+          <div class="gt-quick-try" aria-label="Quick try repositories">
+            <span class="gt-quick-label">TRY</span>
+            <button type="button" class="gt-quick-chip" data-quick-repo="christopherohit/Hybrid-3DGS">
+              Hybrid-3DGS
+            </button>
+            <button type="button" class="gt-quick-chip" data-quick-repo="christopherohit/ai4e">
+              AI4E
+            </button>
+            <button type="button" class="gt-quick-chip" data-quick-repo="preactjs/preact">
+              Preact
+            </button>
+            <button type="button" class="gt-quick-chip" data-quick-repo="BurntSushi/ripgrep">
+              ripgrep
+            </button>
+            <button type="button" class="gt-quick-chip" data-quick-repo="huggingface/peft">
+              PEFT
+            </button>
+            <button type="button" class="gt-quick-chip" data-quick-repo="evanw/esbuild">
+              esbuild
+            </button>
+          </div>
+
+          <button type="button" id="open-selection-btn" class="gt-selection-cta">
+            Browse curated repositories →
+          </button>
+        </section>
+
+        <footer class="gt-landing-footer">
+          <span class="gt-ambient-caption">
+            Behind this page: a generated history, not a real repository.
+          </span>
+          <span class="gt-credit-note">
+            Built by
+            <a href="https://christopherohit.github.io/portfolio/" target="_blank" rel="noopener noreferrer">
+              Nhan Huynh
+            </a>
+            · Visual choreography inspired by GitTimeline
+          </span>
+        </footer>
+      </main>
+
+      <!-- LOADING OVERLAY -->
+      <div id="loading-overlay" class="gt-loading" hidden>
+        <div class="gt-loading-card">
+          <div class="gt-loading-ring" aria-hidden="true"></div>
+          <p id="loading-repo" class="gt-loading-repo">owner/repo</p>
+          <p id="loading-status" class="gt-loading-status">Reading repository…</p>
+        </div>
+      </div>
+
+      <!-- PLAYBACK HUD (shown when performing a repository) -->
+      <div id="stage-hud" class="gt-hud" hidden>
+        <!-- Top Navigation Bar -->
+        <header class="gt-hud-top">
+          <div class="gt-hud-top-left">
+            <button type="button" id="home-btn" class="gt-brand-btn" title="Back to Landing">
+              <span class="gt-brand-dot" aria-hidden="true"></span>
+              GitTimeline
+            </button>
+            <span class="gt-divider" aria-hidden="true">/</span>
+            <a
+              id="hud-repo-link"
+              href="https://github.com/christopherohit"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="gt-repo-badge"
+            >
+              <strong id="hud-repo-name">christopherohit/ai4e</strong>
+              <span id="hud-repo-span" class="gt-repo-span">2026</span>
+            </a>
+            <button type="button" id="switch-repo-btn" class="gt-hud-pill" title="Paste another GitHub URL or browse selection">
+              Switch repo
+            </button>
+          </div>
+
+          <div class="gt-hud-top-right">
+            <button type="button" id="camera-btn" class="gt-hud-pill is-on" title="Toggle Auto camera (C)">
+              Auto camera <kbd>C</kbd>
+            </button>
+            <button type="button" id="events-btn" class="gt-hud-pill" title="Open Events log (E)">
+              Events <kbd>E</kbd>
+            </button>
+            <button type="button" id="settings-btn" class="gt-hud-pill" title="Open Settings (S)">
+              Settings
+            </button>
+            <button type="button" id="help-btn" class="gt-hud-pill" title="Open Repo Stats &amp; Help (?)">
+              ?
+            </button>
+          </div>
+        </header>
+
+        <!-- Sliding Top Live Commit Ticker -->
+        <div id="commit-ticker" class="gt-ticker" aria-live="polite"></div>
+
+        <!-- Active contributor filter chip (when filtering by a person in Help) -->
+        <div id="filter-banner" class="gt-filter-banner" hidden>
+          <span id="filter-banner-text">Highlighting contributor</span>
+          <button type="button" id="clear-filter-btn" class="gt-filter-clear">Show all</button>
+        </div>
+
+        <!-- Bottom Theatrical Transport Bar -->
+        <footer id="transport-bar" class="gt-transport">
+          <!-- Dismissible inline Stage Legend -->
+          <div id="stage-legend" class="gt-legend">
+            <span class="gt-legend-item">
+              <span class="gt-swatch gt-swatch-main"></span>
+              THE MAIN LINE
+            </span>
+            <span class="gt-legend-item">
+              <span class="gt-swatch gt-swatch-branch"></span>
+              A REAL BRANCH
+            </span>
+            <span class="gt-legend-item">
+              <span class="gt-swatch gt-swatch-person"></span>
+              A PERSON
+            </span>
+            <span class="gt-legend-item">
+              <span class="gt-swatch gt-swatch-merge"></span>
+              A MERGE
+            </span>
+            <span class="gt-legend-item">
+              <span class="gt-swatch gt-swatch-unloaded"></span>
+              NOT LOADED
+            </span>
+            <button type="button" id="dismiss-legend-btn" class="gt-legend-close" title="Dismiss legend">
+              ×
+            </button>
+          </div>
+
+          <!-- Status Row: Date Readout + Narrative + Clock + Quick Toggles -->
+          <div class="gt-status-row">
+            <div class="gt-date-cluster">
+              <span id="hud-month-year" class="gt-month-year">DECEMBER 2026</span>
+              <span id="hud-narrative" class="gt-narrative">THE SHOW BEGINS · First commit lands on main</span>
+            </div>
+
+            <div class="gt-status-right">
+              <button type="button" id="toggle-ticker-btn" class="gt-micro-btn is-on" title="Toggle commit ticker cards">
+                COMMITS
+              </button>
+              <button type="button" id="toggle-controls-btn" class="gt-micro-btn is-on" title="Compact / expand controls">
+                CONTROLS
+              </button>
+              <div class="gt-audio-inline">
+                <button type="button" id="mute-btn" class="gt-micro-btn" title="Toggle ambient soundtrack (M)">
+                  SOUND OFF
+                </button>
+                <input
+                  id="volume-slider"
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value="0.45"
+                  aria-label="Soundtrack volume"
+                  class="gt-volume-slider"
+                />
+              </div>
+              <span id="hud-clock" class="gt-clock">00:00 / 00:42</span>
+            </div>
+          </div>
+
+          <!-- Full-width Scrubber with Beat Dots & Landmark Triangles -->
+          <div id="scrubber-wrap" class="gt-scrubber-wrap" role="slider" tabindex="0" aria-label="Timeline scrubber" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <canvas id="scrubber-canvas" class="gt-scrubber-canvas"></canvas>
+          </div>
+
+          <!-- Transport Controls -->
+          <div id="transport-controls" class="gt-controls-row">
+            <div class="gt-controls-left">
+              <button type="button" id="prev-landmark-btn" class="gt-ctrl-btn" title="Previous milestone (Shift+←)">
+                |◀
+              </button>
+              <button type="button" id="step-back-btn" class="gt-ctrl-btn" title="Previous commit (←)">
+                ◀
+              </button>
+              <button type="button" id="play-pause-btn" class="gt-ctrl-play" title="Play / Pause (Space)">
+                ❚❚
+              </button>
+              <button type="button" id="step-fwd-btn" class="gt-ctrl-btn" title="Next commit (→)">
+                ▶
+              </button>
+              <button type="button" id="next-landmark-btn" class="gt-ctrl-btn" title="Next milestone (Shift+→)">
+                ▶|
+              </button>
+            </div>
+
+            <div class="gt-controls-center">
+              <span id="hud-commit-counter" class="gt-commit-counter">Commit 1 / 42</span>
+              <span id="hud-open-branches" class="gt-open-branches">1 branch active</span>
+            </div>
+
+            <div class="gt-controls-right" role="group" aria-label="Playback speed">
+              <button type="button" class="gt-speed-btn" data-speed="0.25">0.25×</button>
+              <button type="button" class="gt-speed-btn" data-speed="0.5">0.5×</button>
+              <button type="button" class="gt-speed-btn is-active" data-speed="1">1×</button>
+              <button type="button" class="gt-speed-btn" data-speed="2">2×</button>
+              <button type="button" class="gt-speed-btn" data-speed="4">4×</button>
+            </div>
+          </div>
+        </footer>
+      </div>
+
+      <!-- EVENTS DRAWER -->
+      <aside id="events-drawer" class="gt-drawer" hidden aria-label="Timeline events log">
+        <div class="gt-drawer-header">
+          <div>
+            <h2>Events</h2>
+            <p class="gt-drawer-sub">Milestones, merges, branches &amp; quiet spans</p>
+          </div>
+          <button type="button" class="gt-drawer-close" data-close-drawer="events-drawer" aria-label="Close Events">×</button>
+        </div>
+        <div class="gt-drawer-toolbar">
+          <label class="gt-switch-label">
+            <input type="checkbox" id="show-every-commit-toggle" />
+            <span>Show every commit</span>
+          </label>
+          <button type="button" id="download-transcript-btn" class="gt-hud-pill">
+            Download transcript
+          </button>
+        </div>
+        <div id="events-list" class="gt-drawer-list"></div>
+      </aside>
+
+      <!-- SETTINGS DRAWER -->
+      <aside id="settings-drawer" class="gt-drawer" hidden aria-label="Stage settings">
+        <div class="gt-drawer-header">
+          <div>
+            <h2>Settings</h2>
+            <p class="gt-drawer-sub">Pacing, presentation &amp; GitHub API options</p>
+          </div>
+          <button type="button" class="gt-drawer-close" data-close-drawer="settings-drawer" aria-label="Close Settings">×</button>
+        </div>
+        <div class="gt-drawer-body">
+          <div class="gt-setting-group">
+            <span class="gt-setting-heading">Performance length</span>
+            <div class="gt-segmented" role="group" aria-label="Performance length">
+              <button type="button" class="gt-seg-btn" data-length="brief">Brief</button>
+              <button type="button" class="gt-seg-btn is-active" data-length="natural">Natural</button>
+              <button type="button" class="gt-seg-btn" data-length="extended">Extended</button>
+            </div>
+          </div>
+
+          <div class="gt-setting-group">
+            <span class="gt-setting-heading">Stage &amp; Accessibility</span>
+            <label class="gt-toggle-row">
+              <span>Ambient soundtrack <kbd>M</kbd></span>
+              <input type="checkbox" id="opt-sound" />
+            </label>
+            <label class="gt-toggle-row">
+              <span>Loop playback</span>
+              <input type="checkbox" id="opt-loop" />
+            </label>
+            <label class="gt-toggle-row">
+              <span>Notes on the history (merge callouts)</span>
+              <input type="checkbox" id="opt-notes" checked />
+            </label>
+            <label class="gt-toggle-row">
+              <span>Name the main line</span>
+              <input type="checkbox" id="opt-main-label" checked />
+            </label>
+            <label class="gt-toggle-row">
+              <span>Mark the present scanline</span>
+              <input type="checkbox" id="opt-present" checked />
+            </label>
+            <label class="gt-toggle-row">
+              <span>Key to the marks (stage legend)</span>
+              <input type="checkbox" id="opt-legend" checked />
+            </label>
+            <label class="gt-toggle-row">
+              <span>No flashes (reduced glow pulses)</span>
+              <input type="checkbox" id="opt-no-flashes" />
+            </label>
+            <label class="gt-toggle-row">
+              <span>Hold the camera still</span>
+              <input type="checkbox" id="opt-hold-camera" />
+            </label>
+            <label class="gt-toggle-row">
+              <span>High contrast</span>
+              <input type="checkbox" id="opt-high-contrast" />
+            </label>
+          </div>
+
+          <div class="gt-setting-group">
+            <span class="gt-setting-heading">GitHub API &amp; Local Cache</span>
+            <p id="cache-info" class="gt-setting-note">0 KB of cached GitHub responses</p>
+            <div class="gt-btn-row">
+              <button type="button" id="refetch-latest-btn" class="gt-hud-pill">Fetch latest commits</button>
+              <button type="button" id="clear-cache-btn" class="gt-hud-pill">Clear cache</button>
+            </div>
+
+            <label for="gh-token-input" class="gt-token-label">
+              Optional read-only GitHub token (raises limit 60 → 5,000 req/hr; stays only in your browser)
+            </label>
+            <div class="gt-token-row">
+              <input
+                id="gh-token-input"
+                type="password"
+                class="gt-token-input"
+                placeholder="ghp_... (optional)"
+                autocomplete="off"
+              />
+              <button type="button" id="save-token-btn" class="gt-hud-pill">Save</button>
+            </div>
+            <p id="token-status" class="gt-setting-note"></p>
+          </div>
+        </div>
+      </aside>
+
+      <!-- HELP & STATS DRAWER -->
+      <aside id="help-drawer" class="gt-drawer" hidden aria-label="Repository statistics and help">
+        <div class="gt-drawer-header">
+          <div>
+            <h2>How it works</h2>
+            <p class="gt-drawer-sub">Repository anatomy, contributors &amp; shortcuts</p>
+          </div>
+          <button type="button" class="gt-drawer-close" data-close-drawer="help-drawer" aria-label="Close Help">×</button>
+        </div>
+        <div class="gt-drawer-body">
+          <div class="gt-setting-group">
+            <span class="gt-setting-heading">Repository summary</span>
+            <div id="help-stats-grid" class="gt-stats-grid"></div>
+          </div>
+
+          <div class="gt-setting-group">
+            <span class="gt-setting-heading">Contributors (click to spotlight)</span>
+            <div id="help-contributors" class="gt-contributors-list"></div>
+          </div>
+
+          <div class="gt-setting-group">
+            <span class="gt-setting-heading">Keyboard shortcuts</span>
+            <div class="gt-shortcuts-grid">
+              <div><kbd>Space</kbd> Play / Pause</div>
+              <div><kbd>←</kbd> <kbd>→</kbd> Step commit</div>
+              <div><kbd>Shift+←</kbd> <kbd>Shift+→</kbd> Jump milestone</div>
+              <div><kbd>C</kbd> Toggle auto camera</div>
+              <div><kbd>E</kbd> Toggle events drawer</div>
+              <div><kbd>M</kbd> Toggle ambient sound</div>
+              <div><kbd>S</kbd> Open settings</div>
+              <div><kbd>?</kbd> Toggle help &amp; stats</div>
+              <div><kbd>Drag</kbd> / <kbd>Wheel</kbd> Pan &amp; zoom</div>
+              <div><kbd>Esc</kbd> Close drawer</div>
+            </div>
+          </div>
+
+          <div class="gt-setting-group">
+            <span class="gt-setting-heading">Privacy &amp; Architecture</span>
+            <p class="gt-setting-note">
+              Every GitHub API call runs straight from your browser to <code>api.github.com</code>.
+              First-parent commits form the ivory main spine; side branches peel smoothly above and below
+              as cubic Bezier trajectories and converge into concentric merge rings sized by absorbed commits.
+              Ambient harmony is generated live via the Web Audio API with zero external media tracking.
+            </p>
+          </div>
+        </div>
+      </aside>
+
+      <!-- SELECTION & SWITCH-REPO MODAL -->
+      <div id="selection-modal" class="gt-modal" hidden role="dialog" aria-modal="true" aria-labelledby="selection-title">
+        <div class="gt-modal-backdrop" data-close-modal="selection-modal"></div>
+        <div class="gt-modal-panel">
+          <div class="gt-modal-header">
+            <div>
+              <h2 id="selection-title">Select a repository</h2>
+              <p class="gt-drawer-sub">
+                Paste any public GitHub URL or launch an instant pre-built snapshot.
+              </p>
+            </div>
+            <button type="button" class="gt-drawer-close" data-close-modal="selection-modal" aria-label="Close selection">×</button>
+          </div>
+
+          <form id="modal-repo-form" class="gt-modal-form" autocomplete="off">
+            <input
+              id="modal-repo-input"
+              type="text"
+              class="gt-url-input"
+              placeholder="https://github.com/owner/repository or owner/repo"
+              spellcheck="false"
+            />
+            <button type="submit" class="gt-play-cta gt-play-cta-sm">
+              <span class="gt-play-tri" aria-hidden="true">▶</span> Load Live
+            </button>
+          </form>
+          <p id="modal-error" class="gt-landing-error" role="alert" hidden></p>
+
+          <div class="gt-modal-scroll">
+            <h3 class="gt-shelf-heading">Pre-built snapshots · @christopherohit (instant, zero API)</h3>
+            <div id="prebuilt-shelf" class="gt-shelf-grid"></div>
+
+            <h3 class="gt-shelf-heading">Notable open-source repositories (fetched live from GitHub)</h3>
+            <div id="live-shelf" class="gt-shelf-grid"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./src/app.js"></script>
+  </body>
+</html>
