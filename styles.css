@@ -843,7 +843,7 @@ kbd {
 .gt-scrubber-wrap {
   position: relative;
   width: 100%;
-  height: 30px;
+  height: 38px;
   cursor: pointer;
   border-radius: 8px;
   outline: none;
